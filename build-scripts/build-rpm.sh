@@ -6,8 +6,8 @@ set -eu
 
 export GNUPGHOME=/gpg
 
-if [ -z "${PLATFORM_ID+x}" ]; then
-    PLATFORM=$ID:$VERSION_ID
+if [ -z "${PLATFORM_ID:-}" ]; then
+    PLATFORM=${ID}${VERSION_ID}
 else
     PLATFORM=${PLATFORM_ID/platform:/}
 fi
@@ -97,7 +97,7 @@ if [ "$family" == "rhel" ]; then
     fi
 
     log "Install rpmbuild"
-    dnf install -y rpm-build which createrepo bc git gpg rpm-sign
+    dnf install -y rpm-build which createrepo bc git gpg rpm-sign rsync
 
     SPEC_FILE="$( ls *spec 2> /dev/null ; true )"
     SPEC_IN_FILE="$( ls *spec.in 2> /dev/null ; true )"
@@ -115,7 +115,6 @@ if [ "$family" == "rhel" ]; then
     if [ -z "$TAR_FILE" ]; then
         log "Tar file does not exist, preparing tar folder"
         mkdir -p /build-tar
-        dnf install -y rsync
         rsync -a /source/ /build-tar
         pushd /build-tar
 
@@ -131,13 +130,12 @@ if [ "$family" == "rhel" ]; then
             done
             make dist
         else
-          log "Creating tarfile"
             for i in /build-tar/*spec ; do
                 log "Setting release $RELEASE.$PLATFORM in $i"
                 sed -i "s/^Release: .*/Release: $RELEASE.$PLATFORM/" $i \
                     || error "No 'Release:" found in spec file
             done
-          TAR_FILE=$( rpmspec -P /build-tar/*spec | awk '/Source0:/ { print $2; }' )
+          TAR_FILE=$( rpmspec -P /build-tar/*spec | awk '/Source0?:/ { print $2; }' )
           PKG_NAME=$( rpmspec -P /build-tar/*spec | awk '/Name:/ { print $2; }' )
           PKG_VERSION=$( rpmspec -P /build-tar/*spec | awk '/Version:/ { print $2; }' )
           log Creating tar file $TAR_FILE
